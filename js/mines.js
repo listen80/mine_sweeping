@@ -678,6 +678,9 @@
 			img.src = src;
 		});
 
+		// 兜底：图片加载挂起/慢网时超时进入面板，避免 loading 卡死在 0%
+		setTimeout(finish, 3000);
+
 		loading.addEventListener('click', finish);
 		loading.addEventListener('touchstart', finish);
 	}
