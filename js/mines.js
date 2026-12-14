@@ -39,7 +39,7 @@
 	var best = null;          // 当前难度最佳秒数（localStorage）
 	var bestEl = null;
 
-	var menuEl, mineCountEl, modeBtn, timerEl, startBtn, levelEl;
+	var menuEl, mineCountEl, tipEl, modeBtn, timerEl, startBtn, levelEl;
 
 	function start(_) {
 		setConfig(_)
@@ -234,6 +234,17 @@
 
 	function setInfo() {
 		mineCountEl.textContent = '剩' + flags + '雷';
+		if (!tipEl) return;
+		if (!gameStatus || isFirst) { tipEl.textContent = ''; return; }
+		var hidden = 0;
+		for (var j = 0; j < h; j++) {
+			for (var i = 0; i < w; i++) {
+				var el = game_arr[j][i];
+				if (!el.open && !el.flag) hidden++;
+			}
+		}
+		// 残局：未翻开且未插旗的格数恰等于剩余雷数，则余下格子全是雷
+		tipEl.textContent = (flags > 0 && hidden === flags) ? '剩余未翻格全部是雷，可直接插旗' : '';
 	}
 
 	function setEl(y, x, cl) {
@@ -442,22 +453,17 @@
 		}
 	}
 
-	function dblclick(y, x) {
+	/* chord：已翻开数字格周围旗数等于数字时，翻开其余未旗邻格（双击与左右键齐按共用） */
+	function chord(y, x) {
 		var el = game_arr[y][x];
-		var num = el.num;
-		if(num > 0) {
-			var neighborFlags = getFlags(y, x);
-			if(num === neighborFlags) {
-				click(y + 1, x + 1);
-				click(y, x + 1);
-				click(y - 1, x + 1);
-				click(y + 1, x - 1);
-				click(y, x - 1);
-				click(y - 1, x - 1);
-				click(y - 1, x);
-				click(y + 1, x);
-			}
-		}
+		if (!el.open || el.num <= 0) return;
+		if (el.num !== getFlags(y, x)) return;
+		var dirs = [[1,1],[0,1],[-1,1],[1,-1],[0,-1],[-1,-1],[-1,0],[1,0]];
+		for (var d = 0; d < dirs.length; d++) click(y + dirs[d][0], x + dirs[d][1]);
+	}
+
+	function dblclick(y, x) {
+		chord(y, x);
 	}
 
 	function contextmenu(y, x) {
@@ -558,6 +564,7 @@
 	function bindDom() {
 		menuEl = document.querySelector('#menu-btn');
 		mineCountEl = document.querySelector('#mine-count');
+		tipEl = document.querySelector('#tip');
 		modeBtn = document.querySelector('#mode-btn');
 		timerEl = document.querySelector('#timer');
 		bestEl = document.querySelector('#best');
@@ -675,6 +682,27 @@
 			}
 			return false;
 		}
+
+		/* 桌面端 chord：数字格上左右键同时按下，旗数够数即翻开其余邻格 */
+		var down = {};
+		game.onmousedown = function(event) {
+			if (!gameStatus) return;
+			var cell = targetCell(event);
+			if (!cell) return;
+			var key = cell.y + ',' + cell.x;
+			if (!down[key]) down[key] = {};
+			down[key][event.button] = true;
+			if (down[key][0] && down[key][2]) {
+				chord(cell.y, cell.x);
+				checkWin();
+				setInfo();
+			}
+		};
+		game.onmouseup = function(event) {
+			var cell = targetCell(event);
+			if (cell) delete down[cell.y + ',' + cell.x];
+		};
+		game.onmouseleave = function() { down = {}; };
 
 		game.ondblclick = function(event){
 			if(!gameStatus) {

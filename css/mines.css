@@ -204,6 +204,12 @@ li.flag, li.mine, li.mine_wrong, li.mine_right {
 	font-variant-numeric: tabular-nums;
 }
 #best { min-width: auto; }
+.hud .hud-tip {
+	color: #ffd76a;
+	font-size: 12px;
+	min-width: 0;
+}
+.hud .hud-tip:empty { display: none; }
 #start.colorful {
 	animation: colorful 1s linear infinite;
 }
