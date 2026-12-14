@@ -36,6 +36,8 @@
 	var mode = 'open'; // 'open' 翻开 | 'flag' 插旗（触屏）
 	var timerId = null;
 	var seconds = 0;
+	var best = null;          // 当前难度最佳秒数（localStorage）
+	var bestEl = null;
 
 	var menuEl, mineCountEl, modeBtn, timerEl, startBtn, levelEl;
 
@@ -59,6 +61,7 @@
 		stopTimer();
 		seconds = 0;
 		renderTimer();
+		loadBest();
 
 		setInfo();
 		createDom();
@@ -259,12 +262,57 @@
 		timerEl.textContent = String(Math.min(seconds, 999)).padStart(3, '0');
 	}
 
+	/* 最佳成绩：按 宽×高-雷数 分组存 localStorage，失败/隐私模式下静默降级 */
+	function bestKey() {
+		return 'mine-best-' + w + 'x' + h + '-' + mines;
+	}
+
+	function loadBest() {
+		try {
+			var v = localStorage.getItem(bestKey());
+			best = v === null ? null : +v;
+		} catch (e) {
+			best = null;
+		}
+		renderBest();
+	}
+
+	function saveBest() {
+		if (best === null || seconds < best) {
+			best = seconds;
+			try { localStorage.setItem(bestKey(), String(best)); } catch (e) {}
+		}
+		renderBest();
+	}
+
+	function renderBest() {
+		if (!bestEl) return;
+		bestEl.textContent = best === null ? '最佳 --' : '最佳 ' + Math.min(best, 999);
+	}
+
 	function checkWin() {
 		if (safeLeft === 0 && gameStatus !== 1) {
 			gameStatus = 1;
 			stopTimer();
+			autoFlagMines();
+			saveBest();
 			setMsg(1);
 		}
+	}
+
+	/* 胜局收口：剩余未标的雷自动插旗；此时所有安全格已翻开，旗标必然压在雷上 */
+	function autoFlagMines() {
+		for (var j = 0; j < h; j++) {
+			for (var i = 0; i < w; i++) {
+				var el = game_arr[j][i];
+				if (el.num === -1 && !el.flag) {
+					el.flag = 1;
+					flags--;
+					setEl(j, i, 'flag');
+				}
+			}
+		}
+		setInfo();
 	}
 
 	var winTimer;
@@ -512,6 +560,7 @@
 		mineCountEl = document.querySelector('#mine-count');
 		modeBtn = document.querySelector('#mode-btn');
 		timerEl = document.querySelector('#timer');
+		bestEl = document.querySelector('#best');
 		startBtn = document.querySelector('#start');
 
 		document.querySelector('#win').onclick = function(){
@@ -559,6 +608,13 @@
 		game = document.querySelector('#game');
 		window.addEventListener('resize', fitCell);
 
+		/* 触屏长按插旗：按住 500ms 触发拔/插旗，并抑制随后的 click 翻开 */
+		var pressTimer = null;
+		var longFired = false;
+		function clearPress() {
+			if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+		}
+
 		function targetCell(event) {
 			var target = event.target;
 			if(target && target.tagName === 'LI') {
@@ -576,6 +632,7 @@
 		}
 
 		game.onclick = function(event){
+			if (longFired) { longFired = false; return false; }
 			if(!gameStatus) {
 				var cell = targetCell(event);
 				if(cell) {
@@ -590,6 +647,23 @@
 			}
 			return false;
 		}
+
+		/* 长按 500ms 插旗 / 拔旗；抬起或滑动取消计时 */
+		game.addEventListener('touchstart', function(event) {
+			if (!gameStatus) return;
+			var cell = targetCell(event);
+			if (!cell) return;
+			clearPress();
+			pressTimer = setTimeout(function() {
+				longFired = true;
+				contextmenu(cell.y, cell.x);
+				setInfo();
+				if (navigator.vibrate) navigator.vibrate(30);
+			}, 500);
+		}, { passive: true });
+		game.addEventListener('touchmove', clearPress, { passive: true });
+		game.addEventListener('touchend', clearPress, { passive: true });
+		game.addEventListener('touchcancel', clearPress, { passive: true });
 
 		game.oncontextmenu = function(event) {
 			if(!gameStatus) {

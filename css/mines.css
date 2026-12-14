@@ -203,6 +203,7 @@ li.flag, li.mine, li.mine_wrong, li.mine_right {
 	font-size: 13px;
 	font-variant-numeric: tabular-nums;
 }
+#best { min-width: auto; }
 #start.colorful {
 	animation: colorful 1s linear infinite;
 }
