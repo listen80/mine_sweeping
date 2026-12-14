@@ -41,6 +41,40 @@
 
 	var menuEl, mineCountEl, tipEl, modeBtn, timerEl, startBtn, levelEl;
 
+	/* WebAudio 合成提示音：首次手势后懒建 AudioContext，环境不支持时静默降级 */
+	var audioCtx = null;
+	function tone(freq, dur, type, slideTo) {
+		try {
+			if (!audioCtx) {
+				if (!window.AudioContext && !window.webkitAudioContext) return;
+				audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+			}
+			if (audioCtx.state === 'suspended') audioCtx.resume();
+			var ac = audioCtx;
+			var osc = ac.createOscillator();
+			var gain = ac.createGain();
+			osc.type = type || 'sine';
+			osc.frequency.setValueAtTime(freq, ac.currentTime);
+			if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, ac.currentTime + dur);
+			gain.gain.setValueAtTime(0.07, ac.currentTime);
+			gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+			osc.connect(gain);
+			gain.connect(ac.destination);
+			osc.start();
+			osc.stop(ac.currentTime + dur);
+		} catch (e) {}
+	}
+	function sfx(kind) {
+		if (kind === 'open') tone(440, 0.06, 'sine');
+		else if (kind === 'flag') tone(320, 0.05, 'square');
+		else if (kind === 'boom') tone(150, 0.25, 'sawtooth', 60);
+		else if (kind === 'win') {
+			tone(523, 0.12, 'sine');
+			setTimeout(function () { tone(659, 0.12, 'sine'); }, 110);
+			setTimeout(function () { tone(784, 0.2, 'sine'); }, 220);
+		}
+	}
+
 	function start(_) {
 		setConfig(_)
 		if(!initStatus) {
@@ -308,6 +342,7 @@
 			autoFlagMines();
 			saveBest();
 			setMsg(1);
+			sfx('win');
 		}
 	}
 
@@ -441,13 +476,16 @@
 					stopTimer();
 					setMsg();
 					searchBoom(y, x);
+					sfx('boom');
 				} else if(num === 0) {
 					searchBlank(y, x);
+					sfx('open');
 				} else {
 					setEl(y, x, 'num' + num);
 					el.open = 1;
 					safeLeft--;
 					checkWin();
+					sfx('open');
 				}
 			}
 		}
@@ -477,6 +515,7 @@
 				flags--;
 				el.flag = 1;
 				setEl(y, x, 'flag');
+				sfx('flag');
 			}
 		}
 	}
